@@ -845,6 +845,9 @@ instance Data Double where
   toRawBytes ti f = withValidDouble ti $ \vt -> Just $ runPut $ putFloat vt f
 
 
+-- BUG: This does not check the precision of the data type when reading the value.
+-- If the precision in our code doesn't match the precision in the database, the value
+-- will be off by a factor of 10^(-n) where n is the difference in precision.
 instance (HasResolution a) => Data (Fixed a) where
   fromRawBytes ti (Just bs) = withValidFixed ti $ \_ ->
     runGet (getFixed (fromIntegral $ LB.length bs)) bs
