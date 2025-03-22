@@ -30,7 +30,11 @@ import Data.Binary (Put(..),Get(..),Binary(..))
 import qualified Data.Binary.Put as Put
 import qualified Data.Binary.Get as Get
 
-import Data.Time (UTCTime(..))
+import Data.Time (Day, UTCTime(..), formatTime, parseTimeM, defaultTimeLocale)
+import Data.Time.Format (ParseTime)
+import Data.Time.Format.ISO8601 (ISO8601, iso8601ParseM, iso8601Show)
+import Data.Time.LocalTime (TimeOfDay(..), TimeZone(..), ZonedTime(..))
+
 import Data.UUID.Types (UUID)
 import qualified Data.UUID.Types as UUID
 
@@ -601,11 +605,16 @@ withValidUTCTime :: TypeInfo -> (TypeInfo -> a) -> a
 withValidUTCTime  = f
   where
     f :: TypeInfo -> (TypeInfo -> a) -> a
-    f ti@TIDateTime4 g = g ti
-    f ti@TIDateTime8 g = g ti
-    f ti@TIDateTimeN4 g = g ti
-    f ti@TIDateTimeN8 g = g ti
-    f ti _ = error $ "withValidUTCTime: " <> (show ti) <> " is not convertible from/to UTCTime"
+    f ti g
+      | isValidUTCTime ti = g ti
+      | otherwise = error $ "withValidUTCTime: " <> (show ti) <> " is not convertible from/to UTCTime"
+
+isValidUTCTime :: TypeInfo -> Bool
+isValidUTCTime TIDateTime4 = True
+isValidUTCTime TIDateTime8 = True
+isValidUTCTime TIDateTimeN4 = True
+isValidUTCTime TIDateTimeN8 = True
+isValidUTCTime _ = False
 
 isUTCTimeN :: TypeInfo -> Bool
 isUTCTimeN = f
@@ -633,6 +642,14 @@ putUTCTime TIDateTime8 time = do
 putUTCTime TIDateTimeN4 time = putUTCTime TIDateTime4 time
 putUTCTime TIDateTimeN8 time = putUTCTime TIDateTime8 time
 
+-- | The SQL data types time, date, datetime2, and datetimeoffset are returned as text
+-- unless TDS version 7.3 or later is requested.
+parseTimeFromSQL :: ParseTime t => String -> TypeInfo -> LB.ByteString -> t
+parseTimeFromSQL fmt ti bs =
+    let s = LT.unpack $ LT.decodeUtf16LE bs
+    in case parseTimeM True defaultTimeLocale fmt s of
+           Just a -> a
+           Nothing -> error $ "Invalid date/time string: " ++ s
 
 
 
@@ -745,14 +762,18 @@ withValidText' :: String -> TypeInfo -> (TypeInfo -> a) -> a
 withValidText' tn = f
   where
     f :: TypeInfo -> (TypeInfo -> a) -> a
-    f ti@(TINChar _ _) g = g ti
-    f ti@(TINVarChar _ _) g = g ti
-    f ti@(TINText _ _) g = g ti
-    f ti _ = error $ "withValidText: " <> (show ti) <> " is not convertible from/to " <> tn
+    f ti g
+      | isValidText ti = g ti
+      | otherwise = error $ "withValidText: " <> (show ti) <> " is not convertible from/to " <> tn
 
 withValidText = withValidText' "Text"
 withValidString = withValidText' "String"
 
+isValidText :: TypeInfo -> Bool
+isValidText TINChar{} = True
+isValidText TINVarChar{} = True
+isValidText TINText{} = True
+isValidText _ = False
 
 
 runGet :: Get a -> LB.ByteString -> a
@@ -806,7 +827,10 @@ instance Data Money where
   toRawBytes ti m = withValidMoney ti $ \vt -> Just $ runPut $ putMoney vt m
     
 instance Data UTCTime where
-  fromRawBytes ti (Just bs) = withValidUTCTime ti $ \vt -> runGet (getUTCTime vt) bs
+  fromRawBytes ti (Just bs)
+    | isValidUTCTime ti = runGet (getUTCTime ti) bs
+    | isValidText ti    = parseTimeFromSQL "%Y-%m-%d %H:%M:%S%Q" ti bs
+    | otherwise         = error $ "UTCTime.fromRawBytes: " <> (show ti) <> " is not convertible to UTCTime"
   fromRawBytes ti Nothing = withValidUTCTime ti $ \_ -> error "UTCTime.fromRawBytes: Null value is not convertible to UTCTime"
   toRawBytes ti dt = withValidUTCTime ti $ \vt -> Just $ runPut $ putUTCTime vt dt
 
@@ -890,7 +914,10 @@ instance Data (Maybe Money) where
                       _ -> runPut . (putMoney vt) <$> m
 
 instance Data (Maybe UTCTime) where
-  fromRawBytes ti rb = withValidUTCTime ti $ \vt -> (runGet (getUTCTime vt)) <$> rb
+  fromRawBytes ti rb
+    | isValidUTCTime ti = runGet (getUTCTime ti) <$> rb
+    | isValidText ti    = parseTimeFromSQL "%Y-%m-%d %H:%M:%S%Q" ti <$> rb
+    | otherwise         = error $ "(Maybe UTCTime).fromRawBytes: " <> (show ti) <> " is not convertible to UTCTime"
   toRawBytes ti dt = withValidUTCTime ti $ \vt ->
                      case dt of
                        Nothing | (not . isUTCTimeN) vt -> error $ "(Maybe UTCTime).toRawBytes: Nothing is not convertible to " <> (show vt)
