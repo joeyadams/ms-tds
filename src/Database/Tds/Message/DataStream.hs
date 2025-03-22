@@ -827,12 +827,43 @@ instance Data Money where
   toRawBytes ti m = withValidMoney ti $ \vt -> Just $ runPut $ putMoney vt m
     
 instance Data UTCTime where
+  -- TODO: Check type, then check Just bs, to avoid using withValidUTCTime
+  -- which is misleading now.
   fromRawBytes ti (Just bs)
     | isValidUTCTime ti = runGet (getUTCTime ti) bs
     | isValidText ti    = parseTimeFromSQL "%Y-%m-%d %H:%M:%S%Q" ti bs
     | otherwise         = error $ "UTCTime.fromRawBytes: " <> (show ti) <> " is not convertible to UTCTime"
   fromRawBytes ti Nothing = withValidUTCTime ti $ \_ -> error "UTCTime.fromRawBytes: Null value is not convertible to UTCTime"
+
+  -- TODO: Does this have to be a text value for datetime2, or will SQL accept a TIDateTime8?
   toRawBytes ti dt = withValidUTCTime ti $ \vt -> Just $ runPut $ putUTCTime vt dt
+
+instance Data Day where
+  fromRawBytes ti (Just bs)
+    | isValidText ti    = parseTimeFromSQL "%Y-%m-%d" ti bs
+    | otherwise         = error $ "Day.fromRawBytes: " <> (show ti) <> " is not convertible to Day"
+  fromRawBytes ti Nothing = withValidText' "Day" ti $ \_ -> error "Day.fromRawBytes: Null value is not convertible to Day"
+  toRawBytes ti dt = withValidText' "Day" ti $ \_ ->
+    Just $ LB.fromStrict $ T.encodeUtf16LE $ T.pack $
+    formatTime defaultTimeLocale "%Y-%m-%d" dt
+
+instance Data TimeOfDay where
+  fromRawBytes ti (Just bs)
+    | isValidText ti    = parseTimeFromSQL "%H:%M:%S%Q" ti bs
+    | otherwise         = error $ "TimeOfDay.fromRawBytes: " <> (show ti) <> " is not convertible to TimeOfDay"
+  fromRawBytes ti Nothing = withValidText' "TimeOfDay" ti $ \_ -> error "TimeOfDay.fromRawBytes: Null value is not convertible to TimeOfDay"
+  toRawBytes ti dt = withValidText' "TimeOfDay" ti $ \_ ->
+    Just $ LB.fromStrict $ T.encodeUtf16LE $ T.pack $
+    formatTime defaultTimeLocale "%H:%M:%S%Q" dt
+
+instance Data ZonedTime where
+  fromRawBytes ti (Just bs)
+    | isValidText ti    = parseTimeFromSQL "%Y-%m-%d %H:%M:%S%Q %Z" ti bs
+    | otherwise         = error $ "ZonedTime.fromRawBytes: " <> (show ti) <> " is not convertible to ZonedTime"
+  fromRawBytes ti Nothing = withValidText' "ZonedTime" ti $ \_ -> error "ZonedTime.fromRawBytes: Null value is not convertible to ZonedTime"
+  toRawBytes ti dt = withValidText' "ZonedTime" ti $ \_ ->
+    Just $ LB.fromStrict $ T.encodeUtf16LE $ T.pack $
+    formatTime defaultTimeLocale "%Y-%m-%d %H:%M:%S%Q %Z" dt
 
 instance Data Float where
   fromRawBytes ti (Just bs) = withValidFloat ti $ \vt -> runGet (getFloat vt) bs
