@@ -66,6 +66,7 @@ module Database.Tds.Message ( -- * Client Message
                             -- ** ColMetaData
                             , ColMetaData (..)
                             , MetaColumnData (..)
+                            , mcdTypeInfo
                             , MCDUserType (..)
                             , MCDFlags (..)
                             , MCDTableName (..)

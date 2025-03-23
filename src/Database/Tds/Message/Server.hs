@@ -19,6 +19,7 @@ module Database.Tds.Message.Server ( TokenStreams (..)
 
                                    , ColMetaData (..)
                                    , MetaColumnData (..)
+                                   , mcdTypeInfo
                                    , MCDUserType (..)
                                    , MCDFlags (..)
                                    , MCDTableName (..)
@@ -97,6 +98,8 @@ type MCDColName = T.Text
 data MetaColumnData = MetaColumnData !MCDUserType !MCDFlags !TypeInfo !(Maybe MCDTableName) !MCDColName
                     deriving (Show)
 
+mcdTypeInfo :: MetaColumnData -> TypeInfo
+mcdTypeInfo (MetaColumnData _ _ ti _ _) = ti
 
 type RVParamOrdinal = Word16
 type RVParamName = T.Text
