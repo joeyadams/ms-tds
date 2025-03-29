@@ -462,7 +462,7 @@ getTokenStreamS = do
     getRowS = do
       -- [TODO] raise error when Nothing
       Just (ColMetaData colDatas) <- (\(MetaData mcmd mamd) -> mcmd) <$> Control.Monad.State.get
-      datas <- lift $ mapM (getColumnData . (\(MetaColumnData _ _ ti _ _) -> ti)) colDatas
+      datas <- lift $ mapM (getColumnData . mcdTypeInfo) colDatas
       return $ TSRow datas
         where
           getColumnData :: TypeInfo -> Get RowColumnData
