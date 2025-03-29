@@ -40,6 +40,7 @@ library
       Database.Tds.Primitives.Float
       Database.Tds.Primitives.Money
       Database.Tds.Primitives.Null
+      Database.Tds.Primitives.SqlValue
       Database.Tds.Transport
   other-modules:
       Paths_ms_tds
