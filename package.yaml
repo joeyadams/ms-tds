@@ -27,6 +27,7 @@ dependencies:
 - base >= 4.7 && < 5
 - bytestring
 - binary >= 0.8.1.0
+- Decimal
 - mtl
 - array
 - text

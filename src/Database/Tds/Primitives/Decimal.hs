@@ -6,12 +6,17 @@ module Database.Tds.Primitives.Decimal ( Precision (..)
                                        , precisionToLen
                                        , bytesToFixed
                                        , fixedToBytes
+                                       , bytesToDecimal
+                                       , putDecimal
                                        ) where
 
+import Data.Binary (Put(..),Get(..),Binary(..))
+import Data.Decimal (Decimal, DecimalRaw(..), roundTo)
 import Data.Monoid ((<>))
 import Data.Word (Word8(..))
 import Data.Fixed (Fixed(..),HasResolution(..))
 import Data.Bits ((.|.),shift)
+import qualified Data.Binary.Put as Put
 import qualified Data.ByteString as B
 
 type Precision = Word8
@@ -63,4 +68,28 @@ fixedToBytes p (MkFixed i) =
     bs = integerToBytes (precisionToLen p) $ abs i
   in (sign,bs)
 
+-- | Read an arbitrary-precision decimal value, using the scale
+-- indicated by the column definition from the server.
+--
+-- The result of @CAST('3.14159' AS decimal(18, 5))@ will be a little-endian
+-- integer 314159, and the column type will indicate a scale of 5.
+-- The Data.Decimal type uses the same format for scale.
+bytesToDecimal :: Scale -> B.ByteString -> Decimal
+bytesToDecimal scale = f
+  where
+    f bs =
+      case B.uncons bs of
+        Just (sign, bs') | B.length bs' > 0 ->
+          let sign' = if sign == 0x01 then 1 else -1
+              mantissa = bytesToInteger bs'
+          in Decimal scale (sign' * mantissa)
+        _ -> error "bytesToDecimal: Numeric value is empty"
 
+-- | Write an arbitrary-precision decimal value, rounding it to the scale
+-- specified by the column definition, and writing the correct number of bytes
+-- for its precision.
+putDecimal :: Precision -> Scale -> Decimal -> Put
+putDecimal precision scale value = do
+  let Decimal _e mantissa = roundTo scale value
+  Put.putWord8 $ if signum mantissa == -1 then 0x00 else 0x01
+  Put.putByteString $ integerToBytes (precisionToLen precision) $ abs mantissa

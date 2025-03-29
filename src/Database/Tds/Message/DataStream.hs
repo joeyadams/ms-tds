@@ -38,7 +38,8 @@ import Data.Time.LocalTime (TimeOfDay(..), TimeZone(..), ZonedTime(..))
 import Data.UUID.Types (UUID)
 import qualified Data.UUID.Types as UUID
 
-import Data.Fixed(Fixed(..),HasResolution(..))
+import Data.Decimal (Decimal, DecimalRaw(..))
+import Data.Fixed (Fixed(..), HasResolution(..))
 
 import Database.Tds.Primitives.Null
 import Database.Tds.Primitives.Money
@@ -689,6 +690,12 @@ putFloat TIFltN8 f = putFloat TIFlt8 f
 
 
 
+withValidDecimal :: TypeInfo -> (Precision -> Scale -> a) -> a
+withValidDecimal  = f
+  where
+    f ti@(TIDecimalN precision scale) g = g precision scale
+    f ti@(TINumericN precision scale) g = g precision scale
+    f ti _ = error $ "withValidDecimal: " <> (show ti) <> " is not convertible from/to Decimal"
 
 
 
@@ -724,6 +731,8 @@ withValidUUID  = f
     f ti@TIGUID g = g ti
     f ti _ = error $ "withValidUUID: " <> (show ti) <> " is not convertible from/to UUID"
 
+-- TDS serializes the first three groups in little endian instead of network byte order,
+-- so we can't use the UUID type's Binary instance.
 getUUID :: TypeInfo -> Get (Maybe UUID)
 getUUID _ = do
   (d1,d2,d3,d4) <- (,,,) <$> Get.getWord32le <*> Get.getWord16le <*> Get.getWord16le <*> Get.getByteString 8
@@ -875,6 +884,14 @@ instance Data Double where
   fromRawBytes ti Nothing = withValidDouble ti $ \_ -> error "Double.fromRawBytes: Null value is not convertible to Double"
   toRawBytes ti f = withValidDouble ti $ \vt -> Just $ runPut $ putFloat vt f
 
+instance Data Decimal where
+  fromRawBytes ti = withValidDecimal ti f
+    where
+      f _precision scale (Just bs) = bytesToDecimal scale (LB.toStrict bs)
+      f _precision _     Nothing   = error "Decimal.fromRawBytes: Null value is not convertible to Decimal"
+  toRawBytes ti = withValidDecimal ti f
+    where
+      f precision scale value = Just $ runPut $ putDecimal precision scale value
 
 -- BUG: This does not check the precision of the data type when reading the value.
 -- If the precision in our code doesn't match the precision in the database, the value
@@ -971,6 +988,13 @@ instance Data (Maybe Double) where
                       Nothing | (not . isFloatN) vt -> error $ "(Maybe Double).toRawBytes: Nothing is not convertible to " <> (show vt)
                       _ -> runPut . (putFloat vt) <$> f
 
+instance Data (Maybe Decimal) where
+  fromRawBytes ti = withValidDecimal ti f
+    where
+      f _precision scale rb = bytesToDecimal scale . LB.toStrict <$> rb
+  toRawBytes ti = withValidDecimal ti f
+    where
+      f precision scale value = runPut . putDecimal precision scale <$> value
 
 instance (HasResolution a) => Data (Maybe (Fixed a)) where
   fromRawBytes ti rb = withValidFixed ti $ \_ ->
