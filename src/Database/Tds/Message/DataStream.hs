@@ -626,22 +626,16 @@ isUTCTimeN = f
     f _ = False
     
 getUTCTime :: TypeInfo -> Get UTCTime
-getUTCTime TIDateTime4 = bytesToUtc4 <$> Get.getWord16le <*> Get.getWord16le
-getUTCTime TIDateTime8 = bytesToUtc8 <$> Get.getInt32le <*> Get.getWord32le
-getUTCTime TIDateTimeN4 = getUTCTime TIDateTime4
-getUTCTime TIDateTimeN8 = getUTCTime TIDateTime8
+getUTCTime TIDateTime4 = getUTCTime4
+getUTCTime TIDateTime8 = getUTCTime8
+getUTCTime TIDateTimeN4 = getUTCTime4
+getUTCTime TIDateTimeN8 = getUTCTime8
 
 putUTCTime :: TypeInfo -> UTCTime -> Put
-putUTCTime TIDateTime4 time = do
-  let (wday,wmin) = utcToBytes4 time
-  Put.putWord16le wday
-  Put.putWord16le wmin
-putUTCTime TIDateTime8 time = do
-  let (iday,w3hsec) = utcToBytes8 time
-  Put.putInt32le iday
-  Put.putWord32le w3hsec
-putUTCTime TIDateTimeN4 time = putUTCTime TIDateTime4 time
-putUTCTime TIDateTimeN8 time = putUTCTime TIDateTime8 time
+putUTCTime TIDateTime4 = putUTCTime4
+putUTCTime TIDateTime8 = putUTCTime8
+putUTCTime TIDateTimeN4 = putUTCTime4
+putUTCTime TIDateTimeN8 = putUTCTime8
 
 -- | The SQL data types time, date, datetime2, and datetimeoffset are returned as text
 -- unless TDS version 7.3 or later is requested.

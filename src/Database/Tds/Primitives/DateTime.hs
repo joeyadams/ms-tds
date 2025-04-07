@@ -5,8 +5,16 @@ module Database.Tds.Primitives.DateTime ( bytesToUtc4
                                         , bytesToUtc8
                                         , utcToBytes4
                                         , utcToBytes8
+                                        , getUTCTime4
+                                        , getUTCTime8
+                                        , putUTCTime4
+                                        , putUTCTime8
                                         ) where
 
+
+import Data.Binary (Put(..),Get(..),Binary(..))
+import qualified Data.Binary.Put as Put
+import qualified Data.Binary.Get as Get
 
 import Data.Word (Word16(..),Word32(..))
 import Data.Int (Int32(..))
@@ -48,3 +56,20 @@ utcToBytes8 (UTCTime date time) =
   in (iday,w3hsec)
 
        
+getUTCTime4 :: Get UTCTime
+getUTCTime4 = bytesToUtc4 <$> Get.getWord16le <*> Get.getWord16le
+
+getUTCTime8 :: Get UTCTime
+getUTCTime8 = bytesToUtc8 <$> Get.getInt32le <*> Get.getWord32le
+
+putUTCTime4 :: UTCTime -> Put
+putUTCTime4 time = do
+  let (wday,wmin) = utcToBytes4 time
+  Put.putWord16le wday
+  Put.putWord16le wmin
+
+putUTCTime8 :: UTCTime -> Put
+putUTCTime8 time = do
+  let (iday,w3hsec) = utcToBytes8 time
+  Put.putInt32le iday
+  Put.putWord32le w3hsec
