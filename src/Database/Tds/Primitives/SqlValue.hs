@@ -26,7 +26,9 @@ import Data.Int (Int8, Int16, Int32, Int64)
 import Data.Word (Word8)
 
 import Database.Tds.Message.DataStream
+import Database.Tds.Primitives.DateTime
 import Database.Tds.Primitives.Decimal
+import Database.Tds.Primitives.Float
 
 -- | An instance of 'Data' for dynamic use, i.e. column types are only known
 -- at runtime.
@@ -44,8 +46,14 @@ data SqlValue
     | SqlBinaryValue            !ByteString
     | SqlBooleanValue           !Bool
     | SqlByteValue              !Word8
-    | SqlDateTimeOffsetValue    !ZonedTime
+    | SqlDateTimeValue          !UTCTime
+        -- ^ This is used for @datetime@ and @datetime2@ values from SQL.
+        --
+        --   **NOTE:** The value might not actually be in UTC.  The time zone interpretation
+        --   is application-specific.  But UTCTime is the best translation in terms of
+        --   internal representation.
     | SqlDecimalValue           !Decimal
+    | SqlFloatValue             !Float
     | SqlDoubleValue            !Double
     | SqlGuidValue              !UUID
     | SqlInt16Value             !Int16
@@ -78,10 +86,10 @@ instance Data SqlValue where
         TIInt8              -> getWith SqlInt64Value Get.getInt64le
         TIMoney4            -> undefined
         TIMoney8            -> undefined
-        TIDateTime4         -> undefined
-        TIDateTime8         -> undefined
-        TIFlt4              -> undefined
-        TIFlt8              -> undefined
+        TIDateTime4         -> getWith SqlDateTimeValue getUTCTime4
+        TIDateTime8         -> getWith SqlDateTimeValue getUTCTime8
+        TIFlt4              -> getWith SqlFloatValue getFloat4
+        TIFlt8              -> getWith SqlDoubleValue getFloat8
         TIBitN              -> getWith bitToBoolean Get.getWord8
         TIIntN1             -> getWith SqlSByteValue Get.getInt8
         TIIntN2             -> getWith SqlInt16Value Get.getInt16le
@@ -89,10 +97,10 @@ instance Data SqlValue where
         TIIntN8             -> getWith SqlInt64Value Get.getInt64le
         TIMoneyN4           -> undefined
         TIMoneyN8           -> undefined
-        TIDateTimeN4        -> undefined
-        TIDateTimeN8        -> undefined
-        TIFltN4             -> undefined
-        TIFltN8             -> undefined
+        TIDateTimeN4        -> getWith SqlDateTimeValue getUTCTime4
+        TIDateTimeN8        -> getWith SqlDateTimeValue getUTCTime8
+        TIFltN4             -> getWith SqlFloatValue getFloat4
+        TIFltN8             -> getWith SqlDoubleValue getFloat8
         TIGUID              -> getWith SqlGuidValue getUUID
         TIDecimalN _precision scale -> getDecimal scale
         TINumericN _precision scale -> getDecimal scale

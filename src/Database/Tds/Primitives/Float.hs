@@ -12,7 +12,15 @@ module Database.Tds.Primitives.Float
   , wordToFloat
   , doubleToWord
   , wordToDouble
+  , getFloat4
+  , getFloat8
+  , putFloat4
+  , putFloat8
   ) where
+
+import Data.Binary (Put(..),Get(..),Binary(..))
+import qualified Data.Binary.Put as Put
+import qualified Data.Binary.Get as Get
 
 import Data.Word (Word32, Word64)
 import Data.Array.ST (newArray, readArray, MArray, STUArray)
@@ -44,3 +52,15 @@ cast :: (MArray (STUArray s) a (ST s),
 cast x = newArray (0 :: Int, 0) x >>= castSTUArray >>= flip readArray 0
 {-# INLINE cast #-}
 
+
+getFloat4 :: Get Float
+getFloat4 = wordToFloat <$> Get.getWord32le
+
+getFloat8 :: Get Double
+getFloat8 = wordToDouble <$> Get.getWord64le
+
+putFloat4 :: Float -> Put
+putFloat4 = Put.putWord32le . floatToWord
+
+putFloat8 :: Double -> Put
+putFloat8 = Put.putWord64le . doubleToWord
