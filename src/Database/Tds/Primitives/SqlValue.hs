@@ -29,6 +29,7 @@ import Database.Tds.Message.DataStream
 import Database.Tds.Primitives.DateTime
 import Database.Tds.Primitives.Decimal
 import Database.Tds.Primitives.Float
+import Database.Tds.Primitives.Money
 
 -- | An instance of 'Data' for dynamic use, i.e. column types are only known
 -- at runtime.
@@ -56,7 +57,7 @@ data SqlValue
     | SqlFloatValue             !Float
     | SqlDoubleValue            !Double
     | SqlDecimalValue           !Decimal
-    -- TODO: Money
+    | SqlMoneyValue             !Money
     | SqlGuidValue              !UUID
     | SqlDateTimeValue          !UTCTime
 
@@ -91,8 +92,8 @@ instance Data SqlValue where
         TIInt2              -> getWith SqlInt16Value Get.getInt16le
         TIInt4              -> getWith SqlInt32Value Get.getInt32le
         TIInt8              -> getWith SqlInt64Value Get.getInt64le
-        TIMoney4            -> undefined
-        TIMoney8            -> undefined
+        TIMoney4            -> getWith SqlMoneyValue getMoney4
+        TIMoney8            -> getWith SqlMoneyValue getMoney8
         TIDateTime4         -> getWith SqlDateTimeValue getUTCTime4
         TIDateTime8         -> getWith SqlDateTimeValue getUTCTime8
         TIFlt4              -> getWith SqlFloatValue getFloat4
@@ -102,8 +103,8 @@ instance Data SqlValue where
         TIIntN2             -> getWith SqlInt16Value Get.getInt16le
         TIIntN4             -> getWith SqlInt32Value Get.getInt32le
         TIIntN8             -> getWith SqlInt64Value Get.getInt64le
-        TIMoneyN4           -> undefined
-        TIMoneyN8           -> undefined
+        TIMoneyN4           -> getWith SqlMoneyValue getMoney4
+        TIMoneyN8           -> getWith SqlMoneyValue getMoney8
         TIDateTimeN4        -> getWith SqlDateTimeValue getUTCTime4
         TIDateTimeN8        -> getWith SqlDateTimeValue getUTCTime8
         TIFltN4             -> getWith SqlFloatValue getFloat4

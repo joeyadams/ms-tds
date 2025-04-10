@@ -6,7 +6,15 @@ module Database.Tds.Primitives.Money ( Money (..)
                                      , moneyToBytes8
                                      , bytesToMoney4
                                      , bytesToMoney8
+                                     , getMoney4
+                                     , getMoney8
+                                     , putMoney4
+                                     , putMoney8
                                      ) where
+
+import Data.Binary (Put(..),Get(..),Binary(..))
+import qualified Data.Binary.Put as Put
+import qualified Data.Binary.Get as Get
 
 import Data.Int (Int32(..))
 import Data.Fixed (Fixed(..))
@@ -37,3 +45,17 @@ moneyToBytes8 (Money (MkFixed i)) =
     l = i .&. 0xffffffff
   in (fromIntegral m, fromIntegral l)
 
+getMoney4 :: Get Money
+getMoney4 = bytesToMoney4 <$> Get.getInt32le
+
+getMoney8 :: Get Money
+getMoney8 = bytesToMoney8 <$> Get.getInt32le <*> Get.getInt32le
+
+putMoney4 :: Money -> Put
+putMoney4 f = Put.putInt32le $ moneyToBytes4 f
+
+putMoney8 :: Money -> Put
+putMoney8 f = do
+  let (m,l) = moneyToBytes8 f
+  Put.putInt32le m
+  Put.putInt32le l

@@ -585,19 +585,14 @@ isMoneyN = f
     f _ = False
     
 getMoney :: TypeInfo -> Get Money
-getMoney TIMoney4 = bytesToMoney4 <$> Get.getInt32le
-getMoney TIMoney8 = bytesToMoney8 <$> Get.getInt32le <*> Get.getInt32le
-getMoney TIMoneyN4 = getMoney TIMoney4
-getMoney TIMoneyN8 = getMoney TIMoney8
+getMoney TIMoney4 = getMoney4
+getMoney TIMoney8 = getMoney8
 
 putMoney :: TypeInfo -> Money -> Put
-putMoney TIMoney4 f = Put.putInt32le $ moneyToBytes4 f
-putMoney TIMoney8 f = do
-  let (m,l) = moneyToBytes8 f
-  Put.putInt32le m
-  Put.putInt32le l
-putMoney TIMoneyN4 f = putMoney TIMoney4 f
-putMoney TIMoneyN8 f = putMoney TIMoney8 f
+putMoney TIMoney4 = putMoney4
+putMoney TIMoney8 = putMoney8
+putMoney TIMoneyN4 = putMoney4
+putMoney TIMoneyN8 = putMoney8
 
 
   
