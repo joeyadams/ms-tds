@@ -43,28 +43,35 @@ import Database.Tds.Primitives.Float
 --    that your SQL database's encoding is compatible with that format.
 data SqlValue
     = SqlNullValue
-    | SqlBinaryValue            !ByteString
     | SqlBooleanValue           !Bool
-    | SqlByteValue              !Word8
-    | SqlDateTimeValue          !UTCTime
         -- ^ This is used for @datetime@ and @datetime2@ values from SQL.
         --
         --   **NOTE:** The value might not actually be in UTC.  The time zone interpretation
         --   is application-specific.  But UTCTime is the best translation in terms of
         --   internal representation.
-    | SqlDecimalValue           !Decimal
-    | SqlFloatValue             !Float
-    | SqlDoubleValue            !Double
-    | SqlGuidValue              !UUID
+    | SqlInt8Value              !Int8
     | SqlInt16Value             !Int16
     | SqlInt32Value             !Int32
     | SqlInt64Value             !Int64
-    | SqlSByteValue             !Int8
-    | SqlSingleValue            !Float
-    | SqlStringValue            !Text
-    | SqlDurationValue          !NominalDiffTime
+    | SqlFloatValue             !Float
+    | SqlDoubleValue            !Double
+    | SqlDecimalValue           !Decimal
+    -- TODO: Money
+    | SqlGuidValue              !UUID
+    | SqlDateTimeValue          !UTCTime
+
+    -- TODO: Implement support for these.  datetimeoffset, date, and time are returned
+    -- as text values unless we request TDS protocol 7.3 or later, but currently
+    -- we request version 7.1 (see defaultLogin7).
+    | SqlDateTimeOffsetValue    !ZonedTime
+        -- ^ Not implemented yet
     | SqlDateValue              !Day
+        -- ^ Not implemented yet
     | SqlTimeOfDayValue         !TimeOfDay
+        -- ^ Not implemented yet
+
+    | SqlTextValue              !Text
+    | SqlBinaryValue            !ByteString
     deriving Show
 
 -- | NOTE: Values might not be parsed in the format application code expects.  For example:
@@ -80,7 +87,7 @@ instance Data SqlValue where
 
         -- See getIntegral in ms-tds
         TIBit               -> getWith bitToBoolean Get.getWord8
-        TIInt1              -> getWith SqlSByteValue Get.getInt8
+        TIInt1              -> getWith SqlInt8Value Get.getInt8
         TIInt2              -> getWith SqlInt16Value Get.getInt16le
         TIInt4              -> getWith SqlInt32Value Get.getInt32le
         TIInt8              -> getWith SqlInt64Value Get.getInt64le
@@ -91,7 +98,7 @@ instance Data SqlValue where
         TIFlt4              -> getWith SqlFloatValue getFloat4
         TIFlt8              -> getWith SqlDoubleValue getFloat8
         TIBitN              -> getWith bitToBoolean Get.getWord8
-        TIIntN1             -> getWith SqlSByteValue Get.getInt8
+        TIIntN1             -> getWith SqlInt8Value Get.getInt8
         TIIntN2             -> getWith SqlInt16Value Get.getInt16le
         TIIntN4             -> getWith SqlInt32Value Get.getInt32le
         TIIntN8             -> getWith SqlInt64Value Get.getInt64le
@@ -137,7 +144,7 @@ getBytestring (Just bs) = SqlBinaryValue (LB.toStrict bs)
 
 getText :: Maybe LB.ByteString -> SqlValue
 getText Nothing = SqlNullValue
-getText (Just bs) = SqlStringValue (T.decodeUtf16LE (LB.toStrict bs))
+getText (Just bs) = SqlTextValue (T.decodeUtf16LE (LB.toStrict bs))
 
 getDecimal :: Scale -> Maybe LB.ByteString -> SqlValue
 getDecimal scale = f
