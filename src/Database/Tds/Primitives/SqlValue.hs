@@ -86,7 +86,7 @@ instance Data SqlValue where
     fromRawBytes ti = case ti of
         TINull              -> getNull
 
-        -- See getIntegral in ms-tds
+        -- See DataStream.getIntegral
         TIBit               -> getWith bitToBoolean Get.getWord8
         TIInt1              -> getWith SqlInt8Value Get.getInt8
         TIInt2              -> getWith SqlInt16Value Get.getInt16le

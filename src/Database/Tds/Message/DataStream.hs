@@ -31,7 +31,7 @@ import qualified Data.Binary.Put as Put
 import qualified Data.Binary.Get as Get
 
 import Data.Time (Day, UTCTime(..), formatTime, parseTimeM, defaultTimeLocale)
-import Data.Time.Format (ParseTime)
+import Data.Time.Format (FormatTime, ParseTime)
 import Data.Time.Format.ISO8601 (ISO8601, iso8601ParseM, iso8601Show)
 import Data.Time.LocalTime (TimeOfDay(..), TimeZone(..), ZonedTime(..))
 
@@ -524,6 +524,7 @@ withValidIntegral tn = f
 
 withValidBool = withValidIntegral "Bool"
 withValidInt = withValidIntegral "Int"
+withValidInt64 = withValidIntegral "Int64"
 withValidInteger = withValidIntegral "Integer"
 
 isIntegralN :: TypeInfo -> Bool
@@ -641,6 +642,8 @@ parseTimeFromSQL fmt ti bs =
            Just a -> a
            Nothing -> error $ "Invalid date/time string: " ++ s
 
+formatTimeBS :: (FormatTime a) => String -> a -> LB.ByteString
+formatTimeBS fmt = LB.fromStrict . T.encodeUtf16LE . T.pack . formatTime defaultTimeLocale fmt
 
 
 withValidFloat' :: String -> TypeInfo -> (TypeInfo -> a) -> a
@@ -814,6 +817,11 @@ instance Data Int where
   fromRawBytes ti Nothing = withValidInt ti $ \_ -> error "Int.fromRawBytes: Null value is not convertible to Int"
   toRawBytes ti i = withValidInt ti $ \vt -> Just $ runPut $ putIntegral vt i
 
+instance Data Int64 where
+  fromRawBytes ti (Just bs) = withValidInt64 ti $ \vt -> runGet (getIntegral vt) bs
+  fromRawBytes ti Nothing = withValidInt64 ti $ \_ -> error "Int64.fromRawBytes: Null value is not convertible to Int64"
+  toRawBytes ti i = withValidInt64 ti $ \vt -> Just $ runPut $ putIntegral vt i
+
 instance Data Integer where
   fromRawBytes ti (Just bs) = withValidInteger ti $ \vt -> runGet (getIntegral vt) bs
   fromRawBytes ti Nothing = withValidInteger ti $ \_ -> error "Integer.fromRawBytes: Null value is not convertible to Integer"
@@ -836,32 +844,34 @@ instance Data UTCTime where
   -- TODO: Does this have to be a text value for datetime2, or will SQL accept a TIDateTime8?
   toRawBytes ti dt = withValidUTCTime ti $ \vt -> Just $ runPut $ putUTCTime vt dt
 
+-- | The @date@ data type is serialized as a varchar like \"2025-06-13\"
 instance Data Day where
   fromRawBytes ti (Just bs)
     | isValidText ti    = parseTimeFromSQL "%Y-%m-%d" ti bs
     | otherwise         = error $ "Day.fromRawBytes: " <> (show ti) <> " is not convertible to Day"
   fromRawBytes ti Nothing = withValidText' "Day" ti $ \_ -> error "Day.fromRawBytes: Null value is not convertible to Day"
   toRawBytes ti dt = withValidText' "Day" ti $ \_ ->
-    Just $ LB.fromStrict $ T.encodeUtf16LE $ T.pack $
-    formatTime defaultTimeLocale "%Y-%m-%d" dt
+    Just $ formatTimeBS "%Y-%m-%d" dt
 
+-- | The @time@ data type is serialized as a varchar like \"15:46:29\"
 instance Data TimeOfDay where
   fromRawBytes ti (Just bs)
     | isValidText ti    = parseTimeFromSQL "%H:%M:%S%Q" ti bs
     | otherwise         = error $ "TimeOfDay.fromRawBytes: " <> (show ti) <> " is not convertible to TimeOfDay"
   fromRawBytes ti Nothing = withValidText' "TimeOfDay" ti $ \_ -> error "TimeOfDay.fromRawBytes: Null value is not convertible to TimeOfDay"
   toRawBytes ti dt = withValidText' "TimeOfDay" ti $ \_ ->
-    Just $ LB.fromStrict $ T.encodeUtf16LE $ T.pack $
-    formatTime defaultTimeLocale "%H:%M:%S%Q" dt
+    Just $ formatTimeBS "%H:%M:%S%Q" dt
 
+-- | The @datetimeoffset@ data type is serialized as a varchar like \"2025-06-05 23:31:34.944272 EDT\"
+-- TODO: That doesn't look right.  Not sure if SQL would be able to work out the offset from EDT.
+-- How does SQL Server render the time zone?
 instance Data ZonedTime where
   fromRawBytes ti (Just bs)
     | isValidText ti    = parseTimeFromSQL "%Y-%m-%d %H:%M:%S%Q %Z" ti bs
     | otherwise         = error $ "ZonedTime.fromRawBytes: " <> (show ti) <> " is not convertible to ZonedTime"
   fromRawBytes ti Nothing = withValidText' "ZonedTime" ti $ \_ -> error "ZonedTime.fromRawBytes: Null value is not convertible to ZonedTime"
   toRawBytes ti dt = withValidText' "ZonedTime" ti $ \_ ->
-    Just $ LB.fromStrict $ T.encodeUtf16LE $ T.pack $
-    formatTime defaultTimeLocale "%Y-%m-%d %H:%M:%S%Q %Z" dt
+    Just $ formatTimeBS "%Y-%m-%d %H:%M:%S%Q %Z" dt
 
 instance Data Float where
   fromRawBytes ti (Just bs) = withValidFloat ti $ \vt -> runGet (getFloat vt) bs
@@ -939,6 +949,13 @@ instance Data (Maybe Int) where
                       Nothing | (not . isIntegralN) vt -> error $ "(Maybe Int).toRawBytes: Nothing is not convertible to " <> (show vt)
                       _ -> runPut . (putIntegral vt) <$> i
 
+instance Data (Maybe Int64) where
+  fromRawBytes ti rb = withValidInt64 ti $ \vt -> (runGet (getIntegral vt)) <$> rb
+  toRawBytes ti i = withValidInt64 ti $ \vt->
+                    case i of
+                      Nothing | (not . isIntegralN) vt -> error $ "(Maybe Int64).toRawBytes: Nothing is not convertible to " <> (show vt)
+                      _ -> runPut . (putIntegral vt) <$> i
+
 instance Data (Maybe Integer) where
   fromRawBytes ti rb = withValidInteger ti $ \vt -> (runGet (getIntegral vt)) <$> rb
   toRawBytes ti i = withValidInteger ti $ \vt->
@@ -962,6 +979,27 @@ instance Data (Maybe UTCTime) where
                      case dt of
                        Nothing | (not . isUTCTimeN) vt -> error $ "(Maybe UTCTime).toRawBytes: Nothing is not convertible to " <> (show vt)
                        _ -> runPut . (putUTCTime vt) <$> dt
+
+instance Data (Maybe Day) where
+    fromRawBytes ti rb
+      | isValidText ti = parseTimeFromSQL "%Y-%m-%d" ti <$> rb
+      | otherwise      = error $ "(Maybe Day).fromRawBytes: " <> (show ti) <> " is not convertible to Day"
+    toRawBytes ti dt = withValidText' "Day" ti $ \_ ->
+      formatTimeBS "%Y-%m-%d" <$> dt
+
+instance Data (Maybe TimeOfDay) where
+    fromRawBytes ti rb
+      | isValidText ti = parseTimeFromSQL "%H:%M:%S%Q" ti <$> rb
+      | otherwise      = error $ "(Maybe TimeOfDay).fromRawBytes: " <> (show ti) <> " is not convertible to TimeOfDay"
+    toRawBytes ti dt = withValidText' "TimeOfDay" ti $ \_ ->
+      formatTimeBS "%H:%M:%S%Q" <$> dt
+
+instance Data (Maybe ZonedTime) where
+  fromRawBytes ti rb
+    | isValidText ti = parseTimeFromSQL "%Y-%m-%d %H:%M:%S%Q %Z" ti <$> rb
+    | otherwise      = error $ "ZonedTime.fromRawBytes: " <> (show ti) <> " is not convertible to ZonedTime"
+  toRawBytes ti dt = withValidText' "ZonedTime" ti $ \_ ->
+    formatTimeBS "%Y-%m-%d %H:%M:%S%Q %Z" <$> dt
 
 instance Data (Maybe Float) where
   fromRawBytes ti rb = withValidFloat ti $ \vt -> (runGet (getFloat vt)) <$> rb
