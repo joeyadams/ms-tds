@@ -526,6 +526,7 @@ withValidBool = withValidIntegral "Bool"
 withValidInt = withValidIntegral "Int"
 withValidInt64 = withValidIntegral "Int64"
 withValidInteger = withValidIntegral "Integer"
+withValidWord8 = withValidIntegral "Word8"
 
 isIntegralN :: TypeInfo -> Bool
 isIntegralN = f
@@ -827,6 +828,11 @@ instance Data Integer where
   fromRawBytes ti Nothing = withValidInteger ti $ \_ -> error "Integer.fromRawBytes: Null value is not convertible to Integer"
   toRawBytes ti i = withValidInteger ti $ \vt -> Just $ runPut $ putIntegral vt i
 
+instance Data Word8 where
+  fromRawBytes ti (Just bs) = withValidWord8 ti $ \vt -> runGet (getIntegral vt) bs
+  fromRawBytes ti Nothing = withValidWord8 ti $ \_ -> error "Word8.fromRawBytes: Null value is not convertible to Word8"
+  toRawBytes ti i = withValidWord8 ti $ \vt -> Just $ runPut $ putIntegral vt i
+
 instance Data Money where
   fromRawBytes ti (Just bs) = withValidMoney ti $ \vt -> runGet (getMoney vt) bs
   fromRawBytes ti Nothing = withValidMoney ti $ \_-> error "Money.fromRawBytes: Null value is not convertible to Money"
@@ -961,6 +967,13 @@ instance Data (Maybe Integer) where
   toRawBytes ti i = withValidInteger ti $ \vt->
                     case i of
                       Nothing | (not . isIntegralN) vt -> error $ "(Maybe Integer).toRawBytes: Nothing is not convertible to " <> (show vt)
+                      _ -> runPut . (putIntegral vt) <$> i
+
+instance Data (Maybe Word8) where
+  fromRawBytes ti rb = withValidWord8 ti $ \vt -> (runGet (getIntegral vt)) <$> rb
+  toRawBytes ti i = withValidWord8 ti $ \vt->
+                    case i of
+                      Nothing | (not . isIntegralN) vt -> error $ "(Maybe Word8).toRawBytes: Nothing is not convertible to " <> (show vt)
                       _ -> runPut . (putIntegral vt) <$> i
 
 instance Data (Maybe Money) where
