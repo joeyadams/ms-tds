@@ -18,7 +18,7 @@
 #resolver: lts-22.22  # ghc-9.6.5
 #resolver: nightly-2024-05-16 # ghc-9.8.2
 
-resolver: nightly-2025-03-07 # ghc-9.10.1
+resolver: lts-24.9 # ghc-9.10.2
 
 packages:
 - .
